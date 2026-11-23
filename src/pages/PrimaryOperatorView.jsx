@@ -8,6 +8,7 @@ import GpsPanel from '../components/system/GpsPanel';
 import DriveMotorsPanel from '../components/telemetry/DriveMotorsPanel';
 import SystemDiagnostics from '../components/system/SystemDiagnostics';
 import ActionBar from '../components/controls/ActionBar';
+import { getJetsonHttpPlaybackUrl } from '../services/cameras';
 import { RotateCcw, Video, Compass, Truck, SlidersHorizontal } from 'lucide-react';
 
 const STORAGE_KEY = 'universo_cockpit_layout_v4';
@@ -171,6 +172,7 @@ export default function PrimaryOperatorView() {
   const auxiliaryCameras = cameras.filter(
     (c) => (c.path || c.id) !== activeCameraId
   );
+  const isJetsonHttp = Boolean(getJetsonHttpPlaybackUrl(activeCameraId));
 
   return (
     <div className="w-full flex flex-col gap-3 font-mono select-none">
@@ -238,8 +240,8 @@ export default function PrimaryOperatorView() {
               <BentoCard
                 title={activeCamera?.name || 'Navigation Feed'}
                 subtitle="[HERO_STREAM]"
-                badge={activeCamera?.status?.toUpperCase() || 'ONLINE'}
-                badgeColor={activeCamera?.status === 'online' ? 'green' : 'amber'}
+                badge={isJetsonHttp ? 'WEBRTC' : activeCamera?.status?.toUpperCase() || 'UNKNOWN'}
+                badgeColor={isJetsonHttp ? 'cyan' : activeCamera?.status === 'online' ? 'green' : 'amber'}
                 noPadding={true}
                 className="h-full w-full"
                 onResizePreset={(preset) => handleResizePreset('hero_cam', preset)}
@@ -297,8 +299,8 @@ export default function PrimaryOperatorView() {
                   )}
 
                   <div className="flex items-center justify-between text-[9px] text-slate-400 border-t border-slate-800/80 pt-2 shrink-0 font-bold">
-                    <span>WHEP LOW-LATENCY</span>
-                    <span className="text-cyan-400">ACTIVE: {activeCameraId}</span>
+                    <span>{isJetsonHttp ? 'MEDIAMTX WEBRTC' : 'WHEP LOW-LATENCY'}</span>
+                    <span className="text-cyan-400">ACTIVE: {activeCamera?.name}</span>
                   </div>
                 </div>
               </BentoCard>

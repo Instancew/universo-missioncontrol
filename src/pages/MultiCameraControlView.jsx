@@ -1,21 +1,10 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { useRover } from '../context/RoverContext';
 import { useNavigate } from 'react-router-dom';
 import CameraFrame from '../components/video/CameraFrame';
 import ActionBar from '../components/controls/ActionBar';
-import {
-  LayoutGrid,
-  List,
-  Maximize2,
-  Minimize2,
-  ChevronLeft,
-  Video,
-  Grid3X3,
-  Columns2,
-  Columns3,
-  Columns4,
-  SlidersHorizontal
-} from 'lucide-react';
+import { JETSON_IP, RTSP_PORT, parseJetsonRtspPath } from '../services/cameras';
+import { List, Maximize2, Minimize2, ChevronLeft, Video } from 'lucide-react';
 
 /**
  * MultiCameraControlView - Multi-Camera Feed Deck with Interactive Resizing.
@@ -24,7 +13,9 @@ import {
  */
 export default function MultiCameraControlView() {
   const navigate = useNavigate();
-  const { cameras, selectCamera } = useRover();
+  const { cameras, selectCamera, savedCameraPaths, updateSavedCameraPaths } = useRover();
+  const [rtspInput, setRtspInput] = useState('');
+  const [rtspError, setRtspError] = useState('');
 
   // Grid density resizer state: 'quad' (2 cols), 'matrix' (3 cols), 'wide' (4 cols), 'single' (1 col), 'list'
   const [gridColumns, setGridColumns] = useState('quad'); 
@@ -32,6 +23,38 @@ export default function MultiCameraControlView() {
 
   const handleToggleMaximize = (camId) => {
     setMaximizedCamId((prev) => (prev === camId ? null : camId));
+  };
+
+  const addStream = (event) => {
+    event.preventDefault();
+    let path;
+    try {
+      path = parseJetsonRtspPath(rtspInput);
+    } catch {
+      setRtspError(`Enter a Jetson URL such as rtsp://${JETSON_IP}:${RTSP_PORT}/logitech1.`);
+      return;
+    }
+    if (cameras.some(cam => (cam.path || cam.id) === path && cam.rtspUrl)) {
+      setRtspError('This RTSP URL is already in the matrix.');
+      return;
+    }
+    try {
+      updateSavedCameraPaths([...savedCameraPaths, path]);
+      setRtspInput('');
+      setRtspError('');
+      setMaximizedCamId(null);
+    } catch {
+      setRtspError('Browser storage is unavailable.');
+    }
+  };
+
+  const removeStream = (path) => {
+    try {
+      updateSavedCameraPaths(savedCameraPaths.filter(savedPath => savedPath !== path));
+      setRtspError('');
+    } catch {
+      setRtspError('Browser storage is unavailable.');
+    }
   };
 
   const getGridClass = () => {
@@ -145,6 +168,30 @@ export default function MultiCameraControlView() {
         </div>
       </div>
 
+      <details className="shrink-0 rounded-xl border border-slate-800 bg-[var(--color-card-bg)] px-3 py-2 text-xs text-slate-300">
+        <summary className="w-fit cursor-pointer font-bold text-[var(--color-accent-text)]">Add RTSP feed</summary>
+        <form onSubmit={addStream} className="mt-2 flex flex-wrap items-center gap-2">
+          <label htmlFor="jetson-rtsp-url">Jetson RTSP URL</label>
+          <input
+            id="jetson-rtsp-url"
+            className="min-w-0 flex-1 basis-52 select-text rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-slate-100"
+            placeholder={`rtsp://${JETSON_IP}:${RTSP_PORT}/stream_path`}
+            value={rtspInput}
+            onChange={(event) => {
+              setRtspInput(event.target.value);
+              setRtspError('');
+            }}
+            spellCheck={false}
+            required
+          />
+          <button type="submit" className="rounded-lg border border-cyan-500/50 px-3 py-1.5 font-bold text-cyan-300 hover:bg-cyan-500/10">
+            Add feed
+          </button>
+        </form>
+        <p className="mt-1 text-slate-400">Use a path already published by the Jetson MediaMTX server. Added URLs are saved in this browser.</p>
+      </details>
+      {rtspError && <p role="alert" className="shrink-0 px-3 text-xs text-rose-400">{rtspError}</p>}
+
       {/* 2. DYNAMIC CAMERA GRID */}
       <div className="flex-1 overflow-y-auto pr-1">
         {maximizedCamId ? (
@@ -196,6 +243,18 @@ export default function MultiCameraControlView() {
                       <Maximize2 className="w-4 h-4" />
                     </button>
                   </div>
+                  {cam.rtspUrl && (
+                    <div className="flex items-center justify-between gap-2 border-t border-slate-800 px-3 py-1.5 text-[10px]">
+                      <a href={cam.rtspUrl} className="truncate select-text text-slate-400 hover:text-cyan-300" title={cam.rtspUrl}>
+                        {cam.rtspUrl}
+                      </a>
+                      {savedCameraPaths.includes(streamKey) && (
+                        <button type="button" onClick={() => removeStream(streamKey)} className="shrink-0 text-slate-400 hover:text-rose-400">
+                          Remove saved URL
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
               );
             })}

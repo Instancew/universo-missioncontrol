@@ -1,5 +1,7 @@
-import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
-import { INITIAL_CAMERAS, fetchAvailableCameras } from '../services/cameras';
+import React, { createContext, useContext, useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import {
+  INITIAL_CAMERAS, fetchAvailableCameras, loadSavedCameraPaths, mergeCameras, saveCameraPaths
+} from '../services/cameras';
 import { sendEStop, sendModeChange } from '../services/commands';
 
 const RoverContext = createContext(null);
@@ -50,8 +52,18 @@ export const RoverProvider = ({ children }) => {
   const [driverMode, setDriverMode] = useState('MANUAL');
 
   // Cameras state - populated dynamically from backend
-  const [cameras, setCameras] = useState(INITIAL_CAMERAS);
-  const [activeCameraId, setActiveCameraId] = useState(INITIAL_CAMERAS[0]?.path || 'nav_cam');
+  const [discoveredCameras, setDiscoveredCameras] = useState([]);
+  const [savedCameraPaths, setSavedCameraPaths] = useState(loadSavedCameraPaths);
+  const [selectedCameraPath, setSelectedCameraPath] = useState(INITIAL_CAMERAS[0].path);
+  const cameras = useMemo(
+    () => mergeCameras(discoveredCameras, savedCameraPaths),
+    [discoveredCameras, savedCameraPaths]
+  );
+
+  const updateSavedCameraPaths = (paths) => {
+    saveCameraPaths(paths);
+    setSavedCameraPaths(paths);
+  };
 
   // Unified dynamic telemetry state
   const [telemetry, setTelemetry] = useState(INITIAL_TELEMETRY);
@@ -79,14 +91,8 @@ export const RoverProvider = ({ children }) => {
     let isMounted = true;
 
     const loadCameras = async () => {
-      const activeCams = await fetchAvailableCameras();
-      if (isMounted && activeCams && activeCams.length > 0) {
-        setCameras(activeCams);
-        setActiveCameraId(prev => {
-          const exists = activeCams.some(c => (c.path || c.id) === prev);
-          return exists ? prev : (activeCams[0].path || activeCams[0].id);
-        });
-      }
+      const reported = await fetchAvailableCameras();
+      if (isMounted) setDiscoveredCameras(reported);
     };
 
     loadCameras();
@@ -129,14 +135,13 @@ export const RoverProvider = ({ children }) => {
   }, [addLog]);
 
   const selectCamera = useCallback((camPathOrId) => {
-    setActiveCameraId(camPathOrId);
+    setSelectedCameraPath(camPathOrId);
     addLog(`Primary Hero stream switched: ${camPathOrId}`, 'INFO', 'CAM');
   }, [addLog]);
 
   // Active camera object reference
-  const activeCamera = (cameras && cameras.length > 0)
-    ? (cameras.find(c => (c.path || c.id) === activeCameraId) || cameras[0])
-    : null;
+  const activeCamera = cameras.find(c => (c.path || c.id) === selectedCameraPath) || cameras[0];
+  const activeCameraId = activeCamera.path || activeCamera.id;
 
   // Real-time WebSocket connection to backend
   const wsRef = useRef(null);
@@ -220,6 +225,8 @@ export const RoverProvider = ({ children }) => {
         activeCameraId,
         activeCamera,
         selectCamera,
+        savedCameraPaths,
+        updateSavedCameraPaths,
         telemetry,
         logs,
         addLog

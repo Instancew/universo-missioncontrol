@@ -1,27 +1,25 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { Maximize2, RefreshCw, Crosshair, Volume2, VolumeX, Radio } from 'lucide-react';
-
-const DEFAULT_JETSON_IP = import.meta.env.VITE_JETSON_IP || '192.168.88.10';
-const DEFAULT_WHEP_PORT = import.meta.env.VITE_MEDIAMTX_WHEP_PORT || '8889';
+import { useState, useEffect, useRef } from 'react';
+import { ExternalLink, RefreshCw, Crosshair, Volume2, VolumeX, Radio } from 'lucide-react';
+import { getJetsonHttpPlaybackUrl, JETSON_IP, WHEP_PORT } from '../../services/cameras';
 
 /**
- * CameraFrame - Low-latency WebRTC (WHEP) stream player.
+ * CameraFrame - Jetson HTTP player and low-latency WebRTC (WHEP) player.
  * Supports both dominant Hero viewport and compact Bento thumbnail feeds.
  */
 export default function CameraFrame({
   cameraName = 'Navigation Camera',
   streamPath = 'nav_cam',
-  jetsonIp = DEFAULT_JETSON_IP,
-  whepPort = DEFAULT_WHEP_PORT,
+  jetsonIp = JETSON_IP,
+  whepPort = WHEP_PORT,
   isHero = false,
   isActive = false,
   onSelect = null,
   className = '',
 }) {
-  const [streamMode, setStreamMode] = useState('webrtc'); // 'webrtc' | 'iframe'
   const [connectionStatus, setConnectionStatus] = useState('CONNECTING'); // 'CONNECTING' | 'CONNECTED' | 'DISCONNECTED' | 'FAILED'
   const [showCrosshair, setShowCrosshair] = useState(false);
   const [isMuted, setIsMuted] = useState(true);
+  const [httpReload, setHttpReload] = useState(0);
 
   // Real-time video filters
   const [brightness, setBrightness] = useState(100);
@@ -33,7 +31,7 @@ export default function CameraFrame({
   const reconnectTimerRef = useRef(null);
 
   const whepUrl = `http://${jetsonIp}:${whepPort}/${streamPath}/whep`;
-  const iframeUrl = `http://${jetsonIp}:${whepPort}/${streamPath}`;
+  const httpUrl = getJetsonHttpPlaybackUrl(streamPath);
 
   const stopWebRTC = () => {
     if (reconnectTimerRef.current) {
@@ -57,22 +55,23 @@ export default function CameraFrame({
     stopWebRTC();
     setConnectionStatus('CONNECTING');
 
+    let pc;
     try {
       // Local LAN connection: no STUN required, avoids WAN timeout in field
-      const pc = new RTCPeerConnection({
+      pc = new RTCPeerConnection({
         iceServers: []
       });
       pcRef.current = pc;
 
       pc.ontrack = (event) => {
-        if (videoRef.current && event.streams[0]) {
+        if (pcRef.current === pc && videoRef.current && event.streams[0]) {
           videoRef.current.srcObject = event.streams[0];
           setConnectionStatus('CONNECTED');
         }
       };
 
       pc.oniceconnectionstatechange = () => {
-        if (!pcRef.current) return;
+        if (pcRef.current !== pc) return;
         const state = pc.iceConnectionState;
         if (state === 'connected' || state === 'completed') {
           setConnectionStatus('CONNECTED');
@@ -105,12 +104,14 @@ export default function CameraFrame({
       }
 
       const answerSdp = await res.text();
+      if (pcRef.current !== pc) return;
       await pc.setRemoteDescription(new RTCSessionDescription({
         type: 'answer',
         sdp: answerSdp
       }));
 
     } catch (err) {
+      if (pc && pcRef.current !== pc) return;
       console.warn(`[CameraFrame:${streamPath}] WHEP connection failed:`, err.message);
       setConnectionStatus('FAILED');
       scheduleReconnect();
@@ -121,23 +122,15 @@ export default function CameraFrame({
     if (reconnectTimerRef.current) return;
     reconnectTimerRef.current = setTimeout(() => {
       reconnectTimerRef.current = null;
-      if (streamMode === 'webrtc') {
-        startWebRTC();
-      }
+      startWebRTC();
     }, 5000);
   };
 
   useEffect(() => {
-    if (streamMode === 'webrtc') {
-      startWebRTC();
-    } else {
-      stopWebRTC();
-    }
-
-    return () => {
-      stopWebRTC();
-    };
-  }, [streamMode, streamPath, jetsonIp, whepPort]);
+    if (httpUrl) return;
+    startWebRTC();
+    return stopWebRTC;
+  }, [httpUrl, streamPath, jetsonIp, whepPort]);
 
   const handleContainerClick = () => {
     if (!isHero && onSelect) {
@@ -159,7 +152,7 @@ export default function CameraFrame({
       {/* Top Header Strip */}
       <div className="absolute top-0 inset-x-0 z-20 flex items-center justify-between p-2 bg-gradient-to-b from-slate-950/90 via-slate-950/40 to-transparent pointer-events-none">
         <div className="flex items-center gap-1.5 pointer-events-auto">
-          <span
+          {!httpUrl && <span
             className={`w-2 h-2 rounded-full ${
               connectionStatus === 'CONNECTED'
                 ? 'bg-emerald-400 shadow-[0_0_6px_#34d399]'
@@ -167,20 +160,33 @@ export default function CameraFrame({
                 ? 'bg-amber-400 animate-pulse'
                 : 'bg-rose-500'
             }`}
-          />
+          />}
           <span className="text-[10px] font-mono font-bold text-slate-200 uppercase tracking-wider truncate max-w-[140px] md:max-w-none">
             {cameraName}
           </span>
         </div>
 
         <div className="flex items-center gap-1 pointer-events-auto">
-          <span className="px-1.5 py-0.5 text-[8px] font-mono font-bold rounded uppercase bg-slate-900/80 border border-slate-800 text-slate-400">
-            {streamPath}
-          </span>
+          {httpUrl ? (
+            <a
+              href={httpUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(event) => event.stopPropagation()}
+              title={`Open ${httpUrl} in a new tab`}
+              className="flex items-center gap-1 rounded border border-slate-800 bg-slate-900/80 px-1.5 py-0.5 text-[9px] text-slate-300 hover:text-cyan-300"
+            >
+              Open on Jetson <ExternalLink className="h-2.5 w-2.5" />
+            </a>
+          ) : (
+            <span className="px-1.5 py-0.5 text-[8px] font-mono font-bold rounded uppercase bg-slate-900/80 border border-slate-800 text-slate-400">
+              {streamPath}
+            </span>
+          )}
           {isHero && (
             <button
-              onClick={() => startWebRTC()}
-              title="Force Reconnect"
+              onClick={() => httpUrl ? setHttpReload(count => count + 1) : startWebRTC()}
+              title={httpUrl ? 'Reload Jetson player' : 'Force reconnect'}
               className="p-1 rounded bg-slate-900/80 hover:bg-slate-800 border border-slate-800 text-slate-300 transition-colors"
             >
               <RefreshCw className="w-3 h-3" />
@@ -191,7 +197,7 @@ export default function CameraFrame({
 
       {/* Main Video Viewport */}
       <div className="relative flex-1 w-full h-full bg-slate-950 flex items-center justify-center overflow-hidden">
-        {streamMode === 'webrtc' && (
+        {!httpUrl && (
           <video
             ref={videoRef}
             autoPlay
@@ -204,13 +210,13 @@ export default function CameraFrame({
           />
         )}
 
-        {streamMode === 'iframe' && (
+        {httpUrl && (
           <iframe
-            src={iframeUrl}
+            key={`${httpUrl}-${httpReload}`}
+            src={httpUrl}
             title={cameraName}
-            className="w-full h-full border-none bg-black"
-            scrolling="no"
-            allow="autoplay; encrypted-media"
+            className={`w-full h-full border-none bg-black ${!isHero && onSelect ? 'pointer-events-none' : ''}`}
+            allow="autoplay; fullscreen"
           />
         )}
 
@@ -226,7 +232,7 @@ export default function CameraFrame({
         )}
 
         {/* Loading Overlay */}
-        {connectionStatus === 'CONNECTING' && (
+        {!httpUrl && connectionStatus === 'CONNECTING' && (
           <div className="absolute inset-0 bg-slate-950/80 flex flex-col items-center justify-center gap-2 pointer-events-none">
             <div className="w-6 h-6 border-2 border-cyan-500/20 border-t-cyan-400 rounded-full animate-spin" />
             <span className="text-[9px] font-mono text-slate-400">CONNECTING WHEP...</span>
@@ -234,7 +240,7 @@ export default function CameraFrame({
         )}
 
         {/* Offline Splash */}
-        {connectionStatus === 'FAILED' && (
+        {!httpUrl && connectionStatus === 'FAILED' && (
           <div className="absolute inset-0 bg-slate-950/90 flex flex-col items-center justify-center p-3 text-center pointer-events-none">
             <Radio className="w-6 h-6 text-rose-500/80 mb-1 animate-pulse" />
             <span className="text-[10px] font-mono font-bold text-slate-300">STREAM OFFLINE</span>
@@ -245,7 +251,7 @@ export default function CameraFrame({
         )}
 
         {/* Hero Quick Floating HUD */}
-        {isHero && connectionStatus === 'CONNECTED' && (
+        {isHero && !httpUrl && connectionStatus === 'CONNECTED' && (
           <div className="absolute bottom-2 right-2 flex gap-1 z-20">
             <button
               onClick={() => setShowCrosshair(!showCrosshair)}

@@ -12,7 +12,7 @@ class Settings(BaseSettings):
     Can be overridden via environment variables or a .env file.
     """
     # Network targets
-    JETSON_IP: str = Field(default="192.168.88.10", description="IP address of the rover / Jetson")
+    JETSON_IP: str = Field(default="192.168.88.251", description="IP address of the rover / Jetson")
     UDP_INGEST_HOST: str = Field(default="0.0.0.0", description="Host to bind UDP telemetry receiver")
     UDP_INGEST_PORT: int = Field(default=9000, description="Port to bind UDP telemetry receiver")
 
