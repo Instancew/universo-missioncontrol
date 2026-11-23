@@ -3,6 +3,7 @@ import { NavLink } from 'react-router-dom';
 import { useRover } from '../context/RoverContext';
 import UniversoLogo from '../components/common/UniversoLogo';
 import ThemeSwitcher from '../components/common/ThemeSwitcher';
+import JetsonSelector from '../components/video/JetsonSelector';
 import {
   Battery,
   Clock,
@@ -12,7 +13,8 @@ import {
   Compass,
   Bot,
   Beaker,
-  Video
+  Video,
+  Network
 } from 'lucide-react';
 
 export default function MissionControlLayout({ children }) {
@@ -60,7 +62,7 @@ export default function MissionControlLayout({ children }) {
           <UniversoLogo className="relative z-10" />
 
           {/* 4 DEDICATED MISSION TABS */}
-          <nav className="hidden md:flex items-center gap-1 bg-[#05070e] p-1 border border-slate-800 rounded-xl font-mono">
+          <nav className="flex flex-wrap items-center gap-1 bg-[#05070e] p-1 border border-slate-800 rounded-xl font-mono">
             <NavLink
               to="/"
               className={({ isActive }) =>
@@ -112,6 +114,20 @@ export default function MissionControlLayout({ children }) {
             >
               <Video className="w-3.5 h-3.5" />
               <span>CAMERAS</span>
+            </NavLink>
+            <JetsonSelector />
+            <NavLink
+              to="/networks"
+              className={({ isActive }) =>
+                `px-3 py-1.5 rounded-lg text-xs font-black uppercase tracking-wider transition-all flex items-center gap-1.5 ${
+                  isActive
+                    ? 'bg-[var(--color-accent-bg)] text-[var(--color-accent-text)] border border-[var(--color-accent-border)] shadow-[0_0_10px_var(--color-accent-glow)]'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`
+              }
+            >
+              <Network className="w-3.5 h-3.5" />
+              <span>NETWORKS</span>
             </NavLink>
           </nav>
         </div>

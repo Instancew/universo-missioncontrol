@@ -38,8 +38,9 @@ def _infer_camera_type(path_name: str) -> str:
 class MediaMtxDiscovery:
     """Discovers published streams from MediaMTX control API."""
 
-    def __init__(self) -> None:
-        self.api_url = f"http://{settings.JETSON_IP}:{settings.MEDIAMTX_API_PORT}/v3/paths/list"
+    def __init__(self, jetson_ip: str = settings.JETSON_IP) -> None:
+        self.jetson_ip = jetson_ip
+        self.api_url = f"http://{jetson_ip}:{settings.MEDIAMTX_API_PORT}/v3/paths/list"
         self._discovered_cameras: List[Dict[str, Any]] = list(settings.FALLBACK_CAMERAS)
         self._is_connected_to_api = False
         self._poller_task: asyncio.Task | None = None
@@ -65,6 +66,7 @@ class MediaMtxDiscovery:
             while True:
                 try:
                     resp = await client.get(self.api_url)
+                    resp.raise_for_status()
                     if resp.status_code == 200:
                         data = resp.json()
                         items = data.get("items", [])
@@ -86,8 +88,7 @@ class MediaMtxDiscovery:
                                 "readers": len(item.get("readers", []))
                             })
 
-                        if new_cameras:
-                            self._discovered_cameras = new_cameras
+                        self._discovered_cameras = new_cameras
 
                         if not self._is_connected_to_api:
                             logger.info("MediaMTX API connected. Discovered %d cameras.", len(self._discovered_cameras))
@@ -99,7 +100,7 @@ class MediaMtxDiscovery:
                     if not self._warned_unreachable:
                         logger.warning(
                             "MediaMTX API unreachable at %s:%d. Using fallback camera configuration.",
-                            settings.JETSON_IP, settings.MEDIAMTX_API_PORT
+                            self.jetson_ip, settings.MEDIAMTX_API_PORT
                         )
                         self._warned_unreachable = True
                     # Revert to fallback list if disconnected
@@ -126,3 +127,7 @@ def _infer_type(name: str) -> str:
 
 
 mediamtx_discovery = MediaMtxDiscovery()
+camera_discoveries = {
+    "jetson1": MediaMtxDiscovery("192.168.88.10"),
+    "jetson2": mediamtx_discovery,
+}

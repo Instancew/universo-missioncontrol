@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
-import { ExternalLink, RefreshCw, Crosshair, Volume2, VolumeX, Radio } from 'lucide-react';
-import { getJetsonHttpPlaybackUrl, JETSON_IP, WHEP_PORT } from '../../services/cameras';
+import { ExternalLink, GripVertical, RefreshCw, Crosshair, Volume2, VolumeX, Radio } from 'lucide-react';
+import { useRover } from '../../context/RoverContext';
+import { getJetsonHttpPlaybackUrl, WHEP_PORT } from '../../services/cameras';
 
 /**
  * CameraFrame - Jetson HTTP player and low-latency WebRTC (WHEP) player.
@@ -9,13 +10,15 @@ import { getJetsonHttpPlaybackUrl, JETSON_IP, WHEP_PORT } from '../../services/c
 export default function CameraFrame({
   cameraName = 'Navigation Camera',
   streamPath = 'nav_cam',
-  jetsonIp = JETSON_IP,
   whepPort = WHEP_PORT,
   isHero = false,
   isActive = false,
   onSelect = null,
   className = '',
+  isTile = false,
 }) {
+  const { jetson } = useRover();
+  const jetsonIp = jetson.ip;
   const [connectionStatus, setConnectionStatus] = useState('CONNECTING'); // 'CONNECTING' | 'CONNECTED' | 'DISCONNECTED' | 'FAILED'
   const [showCrosshair, setShowCrosshair] = useState(false);
   const [isMuted, setIsMuted] = useState(true);
@@ -31,7 +34,7 @@ export default function CameraFrame({
   const reconnectTimerRef = useRef(null);
 
   const whepUrl = `http://${jetsonIp}:${whepPort}/${streamPath}/whep`;
-  const httpUrl = getJetsonHttpPlaybackUrl(streamPath);
+  const httpUrl = getJetsonHttpPlaybackUrl(streamPath, jetson);
 
   const stopWebRTC = () => {
     if (reconnectTimerRef.current) {
@@ -132,7 +135,8 @@ export default function CameraFrame({
     return stopWebRTC;
   }, [httpUrl, streamPath, jetsonIp, whepPort]);
 
-  const handleContainerClick = () => {
+  const handleContainerClick = (event) => {
+    if (event.target.closest('.camera-drag-handle')) return;
     if (!isHero && onSelect) {
       onSelect(streamPath);
     }
@@ -144,7 +148,7 @@ export default function CameraFrame({
       className={`relative rounded-xl overflow-hidden bg-slate-950 border transition-all duration-200 flex flex-col ${
         isHero
           ? 'w-full h-full border-slate-800 shadow-2xl'
-          : `cursor-pointer aspect-video border-slate-800/80 hover:border-cyan-500/50 hover:shadow-cyan-500/10 ${
+          : `cursor-pointer ${isTile ? 'w-full flex-1 min-h-0' : 'aspect-video'} border-slate-800/80 hover:border-cyan-500/50 hover:shadow-cyan-500/10 ${
               isActive ? 'ring-2 ring-cyan-500/80 border-cyan-500' : ''
             }`
       } ${className}`}
@@ -152,6 +156,11 @@ export default function CameraFrame({
       {/* Top Header Strip */}
       <div className="absolute top-0 inset-x-0 z-20 flex items-center justify-between p-2 bg-gradient-to-b from-slate-950/90 via-slate-950/40 to-transparent pointer-events-none">
         <div className="flex items-center gap-1.5 pointer-events-auto">
+          {isTile && (
+            <span className="camera-drag-handle cursor-grab touch-none p-1 text-slate-300 active:cursor-grabbing" title="Drag to rearrange camera">
+              <GripVertical className="h-3.5 w-3.5" />
+            </span>
+          )}
           {!httpUrl && <span
             className={`w-2 h-2 rounded-full ${
               connectionStatus === 'CONNECTED'

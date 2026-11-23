@@ -8,6 +8,7 @@ import PrimaryOperatorView from './pages/PrimaryOperatorView';
 import RoboticArmView from './pages/RoboticArmView';
 import LifeScienceView from './pages/LifeScienceView';
 import MultiCameraControlView from './pages/MultiCameraControlView';
+import NetworksView from './pages/NetworksView';
 
 const RoverSimulatorDriver = () => {
   const isSimulationEnabled = import.meta.env.VITE_ENABLE_SIMULATION === 'true';
@@ -34,6 +35,7 @@ function App() {
 
             {/* Tab 4 - Full Multi-Camera Matrix Deck */}
             <Route path="/multicam" element={<MultiCameraControlView />} />
+            <Route path="/networks" element={<NetworksView />} />
           </Routes>
         </MissionControlLayout>
       </Router>

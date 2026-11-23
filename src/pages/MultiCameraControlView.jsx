@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { useRover } from '../context/RoverContext';
 import { useNavigate } from 'react-router-dom';
+import CameraTileGrid from '../components/video/CameraTileGrid';
 import CameraFrame from '../components/video/CameraFrame';
 import ActionBar from '../components/controls/ActionBar';
-import { JETSON_IP, RTSP_PORT, parseJetsonRtspPath } from '../services/cameras';
+import { RTSP_PORT, parseJetsonRtspPath } from '../services/cameras';
 import { List, Maximize2, Minimize2, ChevronLeft, Video } from 'lucide-react';
 
 /**
@@ -13,7 +14,7 @@ import { List, Maximize2, Minimize2, ChevronLeft, Video } from 'lucide-react';
  */
 export default function MultiCameraControlView() {
   const navigate = useNavigate();
-  const { cameras, selectCamera, savedCameraPaths, updateSavedCameraPaths } = useRover();
+  const { jetson, cameras, selectCamera, savedCameraPaths, updateSavedCameraPaths } = useRover();
   const [rtspInput, setRtspInput] = useState('');
   const [rtspError, setRtspError] = useState('');
 
@@ -29,9 +30,9 @@ export default function MultiCameraControlView() {
     event.preventDefault();
     let path;
     try {
-      path = parseJetsonRtspPath(rtspInput);
+      path = parseJetsonRtspPath(rtspInput, jetson);
     } catch {
-      setRtspError(`Enter a Jetson URL such as rtsp://${JETSON_IP}:${RTSP_PORT}/logitech1.`);
+      setRtspError(`Enter a Jetson URL such as rtsp://${jetson.ip}:${RTSP_PORT}/logitech1.`);
       return;
     }
     if (cameras.some(cam => (cam.path || cam.id) === path && cam.rtspUrl)) {
@@ -54,22 +55,6 @@ export default function MultiCameraControlView() {
       setRtspError('');
     } catch {
       setRtspError('Browser storage is unavailable.');
-    }
-  };
-
-  const getGridClass = () => {
-    switch (gridColumns) {
-      case 'single':
-        return 'grid-cols-1 max-w-4xl mx-auto';
-      case 'matrix':
-        return 'grid-cols-1 md:grid-cols-2 lg:grid-cols-3';
-      case 'wide':
-        return 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4';
-      case 'list':
-        return 'grid-cols-1';
-      case 'quad':
-      default:
-        return 'grid-cols-1 md:grid-cols-2';
     }
   };
 
@@ -175,7 +160,7 @@ export default function MultiCameraControlView() {
           <input
             id="jetson-rtsp-url"
             className="min-w-0 flex-1 basis-52 select-text rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-slate-100"
-            placeholder={`rtsp://${JETSON_IP}:${RTSP_PORT}/stream_path`}
+            placeholder={`rtsp://${jetson.ip}:${RTSP_PORT}/stream_path`}
             value={rtspInput}
             onChange={(event) => {
               setRtspInput(event.target.value);
@@ -217,16 +202,16 @@ export default function MultiCameraControlView() {
           </div>
         ) : (
           /* Dynamic Grid Matrix (Customizable resizer columns) */
-          <div className={`grid gap-4 ${getGridClass()}`}>
+          <CameraTileGrid view="matrix" mode={gridColumns} gap={16}>
             {cameras.map((cam) => {
               const streamKey = cam.path || cam.id;
               return (
                 <div
                   key={streamKey}
-                  className="relative group rounded-2xl md:rounded-3xl overflow-hidden flex flex-col bg-slate-950 border border-slate-700/60 hover:border-cyan-500/50 shadow-xl transition-all"
+                  className="relative group flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-slate-700/60 bg-slate-950 shadow-xl transition-all hover:border-cyan-500/50 md:rounded-3xl"
                 >
                   <CameraFrame
-                    isHero={false}
+                    isTile
                     cameraName={cam.name}
                     streamPath={streamKey}
                     onSelect={(id) => {
@@ -244,7 +229,7 @@ export default function MultiCameraControlView() {
                     </button>
                   </div>
                   {cam.rtspUrl && (
-                    <div className="flex items-center justify-between gap-2 border-t border-slate-800 px-3 py-1.5 text-[10px]">
+                    <div className="flex items-center justify-between gap-2 shrink-0 border-t border-slate-800 px-3 py-1.5 text-[10px]">
                       <a href={cam.rtspUrl} className="truncate select-text text-slate-400 hover:text-cyan-300" title={cam.rtspUrl}>
                         {cam.rtspUrl}
                       </a>
@@ -258,7 +243,7 @@ export default function MultiCameraControlView() {
                 </div>
               );
             })}
-          </div>
+          </CameraTileGrid>
         )}
       </div>
 

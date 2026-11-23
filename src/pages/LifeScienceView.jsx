@@ -194,11 +194,9 @@ export default function LifeScienceView() {
             breakpoints={{ lg: 1200, md: 996, sm: 768, xs: 480, xxs: 0 }}
             cols={{ lg: 12, md: 10, sm: 6, xs: 4, xxs: 2 }}
             rowHeight={65}
-            dragHandle=".bento-drag-handle"
-            onLayoutChange={handleLayoutChange}
-            isDraggable={true}
-            isResizable={true}
             margin={[14, 14]}
+            dragConfig={{ handle: ".bento-drag-handle" }}
+            onLayoutChange={handleLayoutChange}
           >
             {/* 1. MICROSCOPE / SCIENCE CAMERA */}
             <div key="science_cam" className="h-full w-full">

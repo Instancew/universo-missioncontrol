@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ResponsiveGridLayout, useContainerWidth } from 'react-grid-layout';
 import { useRover } from '../context/RoverContext';
 import BentoCard from '../components/common/BentoCard';
+import CameraTileGrid from '../components/video/CameraTileGrid';
 import CameraFrame from '../components/video/CameraFrame';
 import ImuPanel from '../components/telemetry/ImuPanel';
 import GpsPanel from '../components/system/GpsPanel';
@@ -69,7 +70,7 @@ const CAM_FOCUS_LAYOUTS = {
 };
 
 export default function PrimaryOperatorView() {
-  const { cameras, activeCameraId, activeCamera, selectCamera } = useRover();
+  const { cameras, activeCameraId, activeCamera, selectCamera, jetson } = useRover();
   const { containerRef, width } = useContainerWidth();
 
   // Load persisted layout or fallback to defaults
@@ -172,7 +173,7 @@ export default function PrimaryOperatorView() {
   const auxiliaryCameras = cameras.filter(
     (c) => (c.path || c.id) !== activeCameraId
   );
-  const isJetsonHttp = Boolean(getJetsonHttpPlaybackUrl(activeCameraId));
+  const isJetsonHttp = Boolean(getJetsonHttpPlaybackUrl(activeCameraId, jetson));
 
   return (
     <div className="w-full flex flex-col gap-3 font-mono select-none">
@@ -229,11 +230,9 @@ export default function PrimaryOperatorView() {
             breakpoints={{ lg: 1200, md: 996, sm: 768, xs: 480, xxs: 0 }}
             cols={{ lg: 12, md: 10, sm: 6, xs: 4, xxs: 2 }}
             rowHeight={65}
-            dragHandle=".bento-drag-handle"
-            onLayoutChange={handleLayoutChange}
-            isDraggable={true}
-            isResizable={true}
             margin={[14, 14]}
+            dragConfig={{ handle: ".bento-drag-handle" }}
+            onLayoutChange={handleLayoutChange}
           >
             {/* 1. HERO CAMERA (55% Width default) */}
             <div key="hero_cam" className="h-full w-full">
@@ -276,10 +275,12 @@ export default function PrimaryOperatorView() {
                   </span>
 
                   {auxiliaryCameras.length > 0 ? (
-                    <div className="grid grid-cols-2 gap-2.5 overflow-y-auto flex-1 pr-1">
+                    <div className="overflow-y-auto flex-1 pr-1">
+                      <CameraTileGrid view="cockpit" gap={10}>
                       {auxiliaryCameras.map((cam) => (
-                        <div key={cam.path || cam.id} className="relative group">
+                        <div key={cam.path || cam.id} className="relative group flex min-h-0 flex-1 flex-col">
                           <CameraFrame
+                            isTile
                             isHero={false}
                             cameraName={cam.name}
                             streamPath={cam.path || cam.id}
@@ -287,6 +288,7 @@ export default function PrimaryOperatorView() {
                           />
                         </div>
                       ))}
+                      </CameraTileGrid>
                     </div>
                   ) : (
                     <div className="flex-1 flex flex-col items-center justify-center p-4 border border-dashed border-slate-800 rounded-2xl text-center text-slate-500 text-xs">

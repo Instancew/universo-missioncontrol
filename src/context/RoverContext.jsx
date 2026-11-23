@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
-  INITIAL_CAMERAS, fetchAvailableCameras, loadSavedCameraPaths, mergeCameras, saveCameraPaths
+  INITIAL_CAMERAS, fetchAvailableCameras, loadSavedCameraPaths, loadJetson, mergeCameras, saveCameraPaths, saveJetson
 } from '../services/cameras';
 import { sendEStop, sendModeChange } from '../services/commands';
 
@@ -52,16 +52,25 @@ export const RoverProvider = ({ children }) => {
   const [driverMode, setDriverMode] = useState('MANUAL');
 
   // Cameras state - populated dynamically from backend
+  const [jetson, setJetson] = useState(loadJetson);
   const [discoveredCameras, setDiscoveredCameras] = useState([]);
-  const [savedCameraPaths, setSavedCameraPaths] = useState(loadSavedCameraPaths);
+  const [savedCameraPaths, setSavedCameraPaths] = useState(() => loadSavedCameraPaths(jetson));
+
+  const selectJetson = (nextJetson) => {
+    if (nextJetson === jetson) return;
+    saveJetson(nextJetson);
+    setDiscoveredCameras([]);
+    setSavedCameraPaths(loadSavedCameraPaths(nextJetson));
+    setJetson(nextJetson);
+  };
   const [selectedCameraPath, setSelectedCameraPath] = useState(INITIAL_CAMERAS[0].path);
   const cameras = useMemo(
-    () => mergeCameras(discoveredCameras, savedCameraPaths),
-    [discoveredCameras, savedCameraPaths]
+    () => mergeCameras(discoveredCameras, savedCameraPaths, jetson),
+    [discoveredCameras, savedCameraPaths, jetson]
   );
 
   const updateSavedCameraPaths = (paths) => {
-    saveCameraPaths(paths);
+    saveCameraPaths(paths, jetson);
     setSavedCameraPaths(paths);
   };
 
@@ -91,7 +100,7 @@ export const RoverProvider = ({ children }) => {
     let isMounted = true;
 
     const loadCameras = async () => {
-      const reported = await fetchAvailableCameras();
+      const reported = await fetchAvailableCameras(jetson);
       if (isMounted) setDiscoveredCameras(reported);
     };
 
@@ -101,7 +110,7 @@ export const RoverProvider = ({ children }) => {
       isMounted = false;
       clearInterval(interval);
     };
-  }, []);
+  }, [jetson]);
 
   // System mode controls with real backend dispatch
   const changeMode = useCallback(async (mode) => {
@@ -221,6 +230,8 @@ export const RoverProvider = ({ children }) => {
         setDriverMode,
         triggerEStop,
         resetEStop,
+        jetson,
+        selectJetson,
         cameras,
         activeCameraId,
         activeCamera,

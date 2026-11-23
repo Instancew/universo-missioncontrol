@@ -16,7 +16,8 @@ from routers.cameras import router as cameras_router
 from routers.commands import router as commands_router
 from routers.health import router as health_router
 from routers.telemetry import router as telemetry_router
-from services.mediamtx_discovery import mediamtx_discovery
+from services.mediamtx_discovery import camera_discoveries
+from services.mikrotik_collector import get_radio_link, run_mikrotik_collector
 
 # ---------------------------------------------------------------------------
 # Logging
@@ -68,10 +69,11 @@ async def lifespan(app: FastAPI):
     await udp_ingestor.start()
 
     # 2. Start MediaMTX Camera Stream Discovery
-    await mediamtx_discovery.start()
+    await asyncio.gather(*(discovery.start() for discovery in camera_discoveries.values()))
 
     # 3. Start WebSocket Broadcast Task
     broadcast_task = asyncio.create_task(_broadcast_loop(), name="ws_broadcast_loop")
+    radio_task = asyncio.create_task(run_mikrotik_collector(), name="mikrotik_collector")
 
     logger.info(
         "Backend operational. UDP Ingest on :%d | Command uplink target: %s:%d",
@@ -79,20 +81,20 @@ async def lifespan(app: FastAPI):
         settings.COMMAND_HOST,
         settings.COMMAND_PORT,
     )
-    yield
-
-    # Shutdown sequence
-    logger.info("Shutting down mission control tasks...")
-    broadcast_task.cancel()
     try:
-        await broadcast_task
-    except asyncio.CancelledError:
-        pass
-
-    await mediamtx_discovery.stop()
-    await udp_ingestor.stop()
-    mission_logger.close()
-    logger.info("Backend shutdown complete.")
+        yield
+    finally:
+        logger.info("Shutting down mission control tasks...")
+        broadcast_task.cancel()
+        radio_task.cancel()
+        results = await asyncio.gather(broadcast_task, radio_task, return_exceptions=True)
+        for result in results:
+            if isinstance(result, Exception):
+                logger.error("Background task failed", exc_info=result)
+        await asyncio.gather(*(discovery.stop() for discovery in camera_discoveries.values()))
+        await udp_ingestor.stop()
+        mission_logger.close()
+        logger.info("Backend shutdown complete.")
 
 
 # ---------------------------------------------------------------------------
@@ -120,6 +122,8 @@ app.include_router(health_router)
 app.include_router(telemetry_router)
 app.include_router(cameras_router)
 app.include_router(commands_router)
+
+app.get("/api/radio-link")(get_radio_link)
 
 
 if __name__ == "__main__":
